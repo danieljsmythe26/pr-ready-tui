@@ -95,9 +95,11 @@ export function PRCard({ pr, selected, boxWidth, condensed }: PRCardProps) {
     ? 3 + 1 + 12 + 1 + 5 + 1 + 3 + 1 + 5 + 1 + 2
     : 3 + 1 + 12 + 1 + 5 + 1 + 12 + 1 + 3 + 1 + 5 + 1 + 2;
   const draftTag = pr.isDraft ? 'DRAFT ' : '';
-  const titleMax = Math.max(1, innerWidth - metaLen - 4 - draftTag.length); // 4 for padding/borders
+  const queueTag = pr.mergeQueueParentNumber ? `via #${pr.mergeQueueParentNumber}: ` : '';
+  const titlePrefix = draftTag + queueTag;
+  const titleMax = Math.max(1, innerWidth - metaLen - 4 - titlePrefix.length); // 4 for padding/borders
   const truncTitle = cliTruncate(pr.title, titleMax, { truncationCharacter: '~' }).padEnd(titleMax);
-  const title = draftTag + truncTitle;
+  const title = titlePrefix + truncTitle;
 
   // `\u2248` marks a preliminary score: per-PR detail (comments/commits) hasn't been
   // fetched yet, so the comment-addressed penalty isn't applied. Two-char prefix
@@ -166,6 +168,7 @@ export function PRCard({ pr, selected, boxWidth, condensed }: PRCardProps) {
       <Text color={localColor(loc)} bold={isLocalBold(loc)} dimColor={loc === '-'}>{numberStr}</Text>
       <Text> </Text>
       {pr.isDraft && <Text color="yellow" dimColor>{'DRAFT '}</Text>}
+      {pr.mergeQueueParentNumber && <Text color="cyan" dimColor>{queueTag}</Text>}
       <Text>{truncTitle}</Text>
       {!condensed && <Text> </Text>}
       {!condensed && <Text dimColor>{author}</Text>}

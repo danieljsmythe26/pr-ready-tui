@@ -4,6 +4,7 @@ import { Box, Text } from 'ink';
 interface HeaderProps {
   totalPRs: number;
   hideBots: boolean;
+  hideQueueChildren: boolean;
   loading: boolean;
   boxWidth: number;
   sortBy?: string;
@@ -11,12 +12,12 @@ interface HeaderProps {
   splitAt?: number | undefined;
 }
 
-export function Header({ totalPRs, hideBots, loading, boxWidth, sortBy, repoFilter, splitAt }: HeaderProps) {
+export function Header({ totalPRs, hideBots, hideQueueChildren, loading, boxWidth, sortBy, repoFilter, splitAt }: HeaderProps) {
   const innerWidth = boxWidth - 2;
   const title = ' pr-ready-tui ';
   const sortLabel = sortBy ? ` ▾${sortBy}` : '';
   const filterLabel = repoFilter ? ` [${repoFilter}]` : '';
-  const info = `${totalPRs} PRs${hideBots ? ' (bots hidden)' : ''}${sortLabel}${filterLabel}${loading ? ' ...' : ''}`;
+  const info = `${totalPRs} PRs${hideBots ? ' (bots hidden)' : ''}${hideQueueChildren ? ' (children hidden)' : ''}${sortLabel}${filterLabel}${loading ? ' ...' : ''}`;
 
   if (splitAt) {
     // Two-pane header: ┌─ title ─...─┬─ info ─┐

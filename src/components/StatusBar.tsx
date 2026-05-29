@@ -5,13 +5,14 @@ import type { View } from '../types.js';
 interface StatusBarProps {
   view: View;
   hideBots: boolean;
+  hideQueueChildren: boolean;
   reviewDone: boolean;
   agentCopied: boolean;
   agentError: string | null;
   boxWidth: number;
 }
 
-export function StatusBar({ view, hideBots, reviewDone, agentCopied, agentError, boxWidth }: StatusBarProps) {
+export function StatusBar({ view, hideBots, hideQueueChildren, reviewDone, agentCopied, agentError, boxWidth }: StatusBarProps) {
   if (agentError) {
     return (
       <Box>
@@ -40,6 +41,9 @@ export function StatusBar({ view, hideBots, reviewDone, agentCopied, agentError,
           <Text dimColor>{'['}</Text><Text color="cyan">b</Text><Text dimColor>{'] '}</Text>
           <Text color={hideBots ? 'yellow' : 'green'}>{hideBots ? 'show' : 'hide'}</Text>
           <Text dimColor>{' bots  '}</Text>
+          <Text dimColor>{'['}</Text><Text color="cyan">c</Text><Text dimColor>{'] '}</Text>
+          <Text color={hideQueueChildren ? 'yellow' : 'green'}>{hideQueueChildren ? 'show' : 'hide'}</Text>
+          <Text dimColor>{' children  '}</Text>
           <Text dimColor>{'['}</Text><Text color="cyan">s</Text><Text dimColor>{'] sort  '}</Text>
           <Text dimColor>{'['}</Text><Text color="cyan">/</Text><Text dimColor>{'] filter  '}</Text>
           <Text dimColor>{'['}</Text><Text color="cyan">Enter</Text><Text dimColor>{'] detail  '}</Text>

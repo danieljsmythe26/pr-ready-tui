@@ -9,6 +9,7 @@ const basePr = (overrides: Partial<Omit<PR, 'score' | 'scoreBreakdown'>> = {}): 
   title: 'Test PR',
   state: 'OPEN',
   headRefName: 'feature/test',
+  headRefOid: 'abc123',
   baseRefName: 'main',
   mergeable: 'MERGEABLE',
   additions: 10,
@@ -28,6 +29,8 @@ const basePr = (overrides: Partial<Omit<PR, 'score' | 'scoreBreakdown'>> = {}): 
   structuredConversationComments: [],
   commitDates: [],
   reviewVerdict: null,
+  mergeQueueParentNumber: null,
+  mergeQueueChildNumbers: [],
   detailLoaded: true,
   ...overrides,
 });

@@ -47,7 +47,7 @@ function useTerminalSize(): { width: number; height: number } {
 export function App() {
   const { exit } = useApp();
   const { width: BOX_WIDTH, height: terminalHeight } = useTerminalSize();
-  const { prs, loading, error, refresh, hideBots, toggleBots, sortBy, toggleSort, repoFilter, cycleRepoFilter, updatePR } = usePRs();
+  const { prs, loading, error, refresh, hideBots, toggleBots, hideQueueChildren, toggleQueueChildren, sortBy, toggleSort, repoFilter, cycleRepoFilter, updatePR } = usePRs();
 
   const [view, setView] = useState<View>('list');
   const [prevView, setPrevView] = useState<View>('list');
@@ -137,6 +137,9 @@ export function App() {
         refresh();
       } else if (input === 'b') {
         toggleBots();
+        setSelectedPR(0);
+      } else if (input === 'c') {
+        toggleQueueChildren();
         setSelectedPR(0);
       } else if (input === 's') {
         toggleSort();
@@ -309,16 +312,16 @@ export function App() {
 
   return (
     <Box flexDirection="column" padding={0}>
-      <Header totalPRs={prs.length} hideBots={hideBots} loading={loading} boxWidth={BOX_WIDTH} sortBy={sortBy} repoFilter={repoFilter} splitAt={twoPane && view === 'list' ? leftWidth : undefined} />
+      <Header totalPRs={prs.length} hideBots={hideBots} hideQueueChildren={hideQueueChildren} loading={loading} boxWidth={BOX_WIDTH} sortBy={sortBy} repoFilter={repoFilter} splitAt={twoPane && view === 'list' ? leftWidth : undefined} />
 
       {view === 'list' && !twoPane && (
-        <PRList prs={prs} selectedIndex={selectedPR} loading={loading} error={error} boxWidth={BOX_WIDTH} height={contentHeight} groupByRepo={repoFilter === null} />
+        <PRList prs={prs} selectedIndex={selectedPR} loading={loading} error={error} boxWidth={BOX_WIDTH} height={contentHeight} groupByRepo={repoFilter === null} hideQueueChildren={hideQueueChildren} />
       )}
 
       {view === 'list' && twoPane && (
         <Box flexDirection="row">
           <Box flexDirection="column" width={leftWidth}>
-            <PRList prs={prs} selectedIndex={selectedPR} loading={loading} error={error} boxWidth={leftWidth} height={contentHeight} condensed groupByRepo={repoFilter === null} />
+            <PRList prs={prs} selectedIndex={selectedPR} loading={loading} error={error} boxWidth={leftWidth} height={contentHeight} condensed groupByRepo={repoFilter === null} hideQueueChildren={hideQueueChildren} />
           </Box>
           <Box flexDirection="column" width={rightWidth}>
             {currentPR ? (
@@ -387,6 +390,7 @@ export function App() {
       <StatusBar
         view={view}
         hideBots={hideBots}
+        hideQueueChildren={hideQueueChildren}
         reviewDone={reviewDone}
         agentCopied={agentCopied}
         agentError={agentError}

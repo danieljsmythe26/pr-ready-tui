@@ -57,6 +57,7 @@ interface RawPR {
   title: string;
   state: string;
   headRefName: string;
+  headRefOid?: string;
   baseRefName: string;
   mergeable: string;
   additions: number;
@@ -82,7 +83,7 @@ interface RawPR {
 }
 
 const PR_FIELDS = [
-  'number', 'title', 'state', 'headRefName', 'baseRefName', 'mergeable',
+  'number', 'title', 'state', 'headRefName', 'headRefOid', 'baseRefName', 'mergeable',
   'additions', 'deletions', 'changedFiles', 'labels', 'author', 'url',
   'createdAt', 'updatedAt', 'isDraft', 'reviewDecision', 'statusCheckRollup',
 ].join(',');
@@ -96,6 +97,51 @@ function deduplicateChecks(checks: CICheck[]): CICheck[] {
   return Array.from(byName.values());
 }
 
+function isMergeQueuePR(pr: Pick<PR, 'headRefName' | 'title'>): boolean {
+  return pr.headRefName === 'automation/pr-merge-queue' || /^Merge queue: \d+ PR\(s\)/.test(pr.title);
+}
+
+async function getPRCommitOids(repo: RepoConfig, prNumber: number): Promise<string[]> {
+  const result = await gh<{ commits: Array<{ oid: string }> }>([
+    'pr', 'view', String(prNumber),
+    '--repo', `${repo.owner}/${repo.repo}`,
+    '--json', 'commits',
+  ]);
+  return result.commits.map(commit => commit.oid);
+}
+
+async function annotateMergeQueuePRs(
+  repo: RepoConfig,
+  prs: Omit<PR, 'score' | 'scoreBreakdown'>[],
+): Promise<Omit<PR, 'score' | 'scoreBreakdown'>[]> {
+  const queueParents = prs.filter(isMergeQueuePR);
+  if (queueParents.length === 0) return prs;
+
+  const queueCommits = await Promise.all(queueParents.map(async parent => ({
+    parent,
+    commits: new Set(await getPRCommitOids(repo, parent.number).catch(() => [])),
+  })));
+
+  const parentByChildNumber = new Map<number, number>();
+  const childNumbersByParentNumber = new Map<number, number[]>();
+
+  for (const pr of prs) {
+    if (!pr.headRefOid || isMergeQueuePR(pr)) continue;
+    const queue = queueCommits.find(candidate => candidate.commits.has(pr.headRefOid));
+    if (!queue) continue;
+    parentByChildNumber.set(pr.number, queue.parent.number);
+    const childNumbers = childNumbersByParentNumber.get(queue.parent.number) ?? [];
+    childNumbers.push(pr.number);
+    childNumbersByParentNumber.set(queue.parent.number, childNumbers);
+  }
+
+  return prs.map(pr => ({
+    ...pr,
+    mergeQueueParentNumber: parentByChildNumber.get(pr.number) ?? null,
+    mergeQueueChildNumbers: childNumbersByParentNumber.get(pr.number) ?? [],
+  }));
+}
+
 export async function listOpenPRs(repo: RepoConfig): Promise<Omit<PR, 'score' | 'scoreBreakdown'>[]> {
   const raws = await gh<RawPR[]>([
     'pr', 'list',
@@ -105,11 +151,12 @@ export async function listOpenPRs(repo: RepoConfig): Promise<Omit<PR, 'score' | 
     '--limit', '50',
   ]);
 
-  return raws.map(raw => ({
+  const prs = raws.map(raw => ({
     number: raw.number,
     title: raw.title,
     state: raw.state,
     headRefName: raw.headRefName,
+    headRefOid: raw.headRefOid ?? '',
     baseRefName: raw.baseRefName,
     mergeable: raw.mergeable,
     additions: raw.additions,
@@ -139,8 +186,12 @@ export async function listOpenPRs(repo: RepoConfig): Promise<Omit<PR, 'score' | 
     structuredConversationComments: [],
     commitDates: [],
     reviewVerdict: null,
+    mergeQueueParentNumber: null,
+    mergeQueueChildNumbers: [],
     detailLoaded: false,
   }));
+
+  return annotateMergeQueuePRs(repo, prs);
 }
 
 export interface AllPRsResult {

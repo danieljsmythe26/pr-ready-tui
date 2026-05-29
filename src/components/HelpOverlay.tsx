@@ -13,6 +13,7 @@ const SECTIONS = [
       ['Enter', 'Open detail view'],
       ['r', 'Refresh all PRs'],
       ['b', 'Toggle bot PRs'],
+      ['c', 'Toggle merge queue children'],
       ['s', 'Cycle sort (score/updated/created)'],
       ['/', 'Cycle repo filter'],
     ],

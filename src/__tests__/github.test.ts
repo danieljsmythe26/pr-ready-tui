@@ -78,6 +78,93 @@ describe('github', () => {
     });
   });
 
+  it('annotates merge queue parents and children by head commit', async () => {
+    const repo: RepoConfig = { owner: 'acme', repo: 'widgets' };
+    const raw = [
+      {
+        number: 775,
+        title: 'Merge queue: 3 PR(s)',
+        state: 'OPEN',
+        headRefName: 'automation/pr-merge-queue',
+        headRefOid: 'queue-head',
+        baseRefName: 'main',
+        mergeable: 'MERGEABLE',
+        additions: 10,
+        deletions: 2,
+        changedFiles: 3,
+        labels: [],
+        author: { login: 'alice' },
+        url: 'https://example.com/pr/775',
+        createdAt: '2026-02-01T00:00:00Z',
+        updatedAt: '2026-02-20T00:00:00Z',
+        isDraft: false,
+        reviewDecision: 'APPROVED',
+        statusCheckRollup: [],
+      },
+      {
+        number: 770,
+        title: 'Fix source PR',
+        state: 'OPEN',
+        headRefName: 'fix/source',
+        headRefOid: 'source-head',
+        baseRefName: 'main',
+        mergeable: 'MERGEABLE',
+        additions: 3,
+        deletions: 1,
+        changedFiles: 1,
+        labels: [],
+        author: { login: 'bob' },
+        url: 'https://example.com/pr/770',
+        createdAt: '2026-02-01T00:00:00Z',
+        updatedAt: '2026-02-20T00:00:00Z',
+        isDraft: false,
+        reviewDecision: 'APPROVED',
+        statusCheckRollup: [],
+      },
+      {
+        number: 774,
+        title: 'Normal PR',
+        state: 'OPEN',
+        headRefName: 'feature/normal',
+        headRefOid: 'normal-head',
+        baseRefName: 'main',
+        mergeable: 'MERGEABLE',
+        additions: 4,
+        deletions: 0,
+        changedFiles: 1,
+        labels: [],
+        author: { login: 'carol' },
+        url: 'https://example.com/pr/774',
+        createdAt: '2026-02-01T00:00:00Z',
+        updatedAt: '2026-02-20T00:00:00Z',
+        isDraft: false,
+        reviewDecision: 'APPROVED',
+        statusCheckRollup: [],
+      },
+    ];
+
+    execFileMock
+      .mockImplementationOnce((...callArgs: unknown[]) => {
+        const callback = callArgs.at(-1) as ExecFileCallback;
+        callback(null, JSON.stringify(raw), '');
+      })
+      .mockImplementationOnce((...callArgs: unknown[]) => {
+        const callback = callArgs.at(-1) as ExecFileCallback;
+        callback(null, JSON.stringify({ commits: [{ oid: 'base' }, { oid: 'source-head' }, { oid: 'queue-head' }] }), '');
+      });
+
+    const prs = await listOpenPRs(repo);
+    expect(prs.find(pr => pr.number === 775)?.mergeQueueChildNumbers).toEqual([770]);
+    expect(prs.find(pr => pr.number === 770)?.mergeQueueParentNumber).toBe(775);
+    expect(prs.find(pr => pr.number === 774)?.mergeQueueParentNumber).toBeNull();
+    expect(execFileMock).toHaveBeenLastCalledWith(
+      'gh',
+      ['pr', 'view', '775', '--repo', 'acme/widgets', '--json', 'commits'],
+      expect.any(Object),
+      expect.any(Function),
+    );
+  });
+
   it('handles missing fields gracefully', async () => {
     const repo: RepoConfig = { owner: 'acme', repo: 'widgets' };
     const raw = [{

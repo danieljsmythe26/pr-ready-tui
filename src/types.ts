@@ -61,6 +61,7 @@ export interface PR {
   title: string;
   state: string;
   headRefName: string;
+  headRefOid: string;
   baseRefName: string;
   mergeable: string;
   additions: number;
@@ -84,6 +85,8 @@ export interface PR {
   commitDates: { author: string; date: string }[];
   reviewVerdict: string | null;
   localState?: LocalPRState;
+  mergeQueueParentNumber: number | null;
+  mergeQueueChildNumbers: number[];
   // Detail (reviewComments/conversation/commitDates) is fetched lazily via useFetchPRDetail
   // when the PR is selected in the detail pane. False on initial list load; true after
   // the per-PR detail fetch completes. Drives the `≈` preliminary-score marker in PRCard.

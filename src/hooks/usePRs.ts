@@ -34,6 +34,8 @@ interface UsePRsResult {
   refresh: () => void;
   hideBots: boolean;
   toggleBots: () => void;
+  hideQueueChildren: boolean;
+  toggleQueueChildren: () => void;
   sortBy: SortBy;
   toggleSort: () => void;
   repoFilter: string | null;
@@ -46,6 +48,7 @@ export function usePRs(): UsePRsResult {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [hideBots, setHideBots] = useState(true);
+  const [hideQueueChildren, setHideQueueChildren] = useState(true);
   const [sortBy, setSortBy] = useState<SortBy>('score');
   const [repoFilter, setRepoFilter] = useState<string | null>(null);
 
@@ -127,6 +130,9 @@ export function usePRs(): UsePRsResult {
 
   const visiblePRs = useMemo(() => {
     let filtered = hideBots ? allPRs.filter(pr => !isBotAuthor(pr.author)) : [...allPRs];
+    if (hideQueueChildren) {
+      filtered = filtered.filter(pr => pr.mergeQueueParentNumber === null);
+    }
     if (repoFilter) {
       filtered = filtered.filter(pr => pr.repo.repo === repoFilter);
     }
@@ -140,7 +146,7 @@ export function usePRs(): UsePRsResult {
       return compareBySort(a, b);
     });
     return filtered;
-  }, [allPRs, compareBySort, hideBots, repoFilter]);
+  }, [allPRs, compareBySort, hideBots, hideQueueChildren, repoFilter]);
 
   return {
     prs: visiblePRs,
@@ -149,6 +155,8 @@ export function usePRs(): UsePRsResult {
     refresh: fetchPRs,
     hideBots,
     toggleBots: () => setHideBots(v => !v),
+    hideQueueChildren,
+    toggleQueueChildren: () => setHideQueueChildren(v => !v),
     sortBy,
     toggleSort,
     repoFilter,

@@ -12,6 +12,7 @@ interface PRListProps {
   height?: number;
   condensed?: boolean;
   groupByRepo?: boolean;
+  hideQueueChildren?: boolean;
 }
 
 function blankLine(innerWidth: number, key: React.Key) {
@@ -24,15 +25,26 @@ function fillLines(innerWidth: number, count: number, keyPrefix: string) {
 
 type ListItem =
   | { type: 'header'; repo: string }
-  | { type: 'pr'; pr: PR; prIndex: number };
+  | { type: 'pr'; pr: PR; prIndex: number }
+  | { type: 'queue-summary'; pr: PR };
 
 function repoKey(pr: PR): string {
   return `${pr.repo.owner}/${pr.repo.repo}`;
 }
 
-function buildItems(prs: PR[], groupByRepo: boolean): ListItem[] {
+function withQueueSummaries(items: Array<{ pr: PR; prIndex: number }>, hideQueueChildren: boolean): ListItem[] {
+  return items.flatMap(({ pr, prIndex }) => {
+    const result: ListItem[] = [{ type: 'pr', pr, prIndex }];
+    if (hideQueueChildren && pr.mergeQueueChildNumbers.length > 0) {
+      result.push({ type: 'queue-summary', pr });
+    }
+    return result;
+  });
+}
+
+function buildItems(prs: PR[], groupByRepo: boolean, hideQueueChildren: boolean): ListItem[] {
   if (!groupByRepo) {
-    return prs.map((pr, prIndex) => ({ type: 'pr', pr, prIndex }));
+    return withQueueSummaries(prs.map((pr, prIndex) => ({ pr, prIndex })), hideQueueChildren);
   }
 
   const byRepo = new Map<string, Array<{ pr: PR; prIndex: number }>>();
@@ -45,7 +57,7 @@ function buildItems(prs: PR[], groupByRepo: boolean): ListItem[] {
 
   return Array.from(byRepo.entries()).flatMap(([repo, group]) => [
     { type: 'header' as const, repo },
-    ...group.map(({ pr, prIndex }) => ({ type: 'pr' as const, pr, prIndex })),
+    ...withQueueSummaries(group, hideQueueChildren),
   ]);
 }
 
@@ -62,7 +74,20 @@ function renderGroupHeader(repo: string, innerWidth: number) {
   );
 }
 
-export function PRList({ prs, selectedIndex, loading, error, boxWidth, height, condensed, groupByRepo = false }: PRListProps) {
+function renderQueueSummary(pr: PR, innerWidth: number) {
+  const childRefs = pr.mergeQueueChildNumbers.map(number => `#${number}`).join(' ');
+  const text = `      via: ${childRefs}`;
+  const displayText = text.slice(0, innerWidth);
+  return (
+    <Text key={`queue-summary-${repoKey(pr)}-${pr.number}`}>
+      <Text dimColor>{'│'}</Text>
+      <Text color="cyan" dimColor>{displayText}</Text>
+      <Text dimColor>{' '.repeat(Math.max(0, innerWidth - displayText.length)) + '│'}</Text>
+    </Text>
+  );
+}
+
+export function PRList({ prs, selectedIndex, loading, error, boxWidth, height, condensed, groupByRepo = false, hideQueueChildren = false }: PRListProps) {
   const innerWidth = boxWidth - 2;
 
   if (loading && prs.length === 0) {
@@ -125,7 +150,7 @@ export function PRList({ prs, selectedIndex, loading, error, boxWidth, height, c
     ? error.slice(0, bannerMaxLen - 1) + '…'
     : error;
   const staticLines = (error ? 2 : 0) + 3;
-  const items = buildItems(prs, groupByRepo);
+  const items = buildItems(prs, groupByRepo, hideQueueChildren);
   const visibleRows = Math.max(0, (height ?? staticLines + items.length) - staticLines);
   const selectedItemIndex = Math.max(0, items.findIndex(item => item.type === 'pr' && item.prIndex === selectedIndex));
   const windowStart = selectedItemIndex >= visibleRows
@@ -155,7 +180,9 @@ export function PRList({ prs, selectedIndex, loading, error, boxWidth, height, c
       {visibleItems.map(item => (
         item.type === 'header'
           ? renderGroupHeader(item.repo, innerWidth)
-          : <PRCard key={`${repoKey(item.pr)}-${item.pr.number}`} pr={item.pr} selected={item.prIndex === selectedIndex} boxWidth={boxWidth} condensed={condensed} />
+          : item.type === 'queue-summary'
+            ? renderQueueSummary(item.pr, innerWidth)
+            : <PRCard key={`${repoKey(item.pr)}-${item.pr.number}`} pr={item.pr} selected={item.prIndex === selectedIndex} boxWidth={boxWidth} condensed={condensed} />
       ))}
       {fillLines(innerWidth, visibleRows - visibleItems.length, 'pr-fill')}
     </Box>
