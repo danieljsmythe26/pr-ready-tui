@@ -81,7 +81,7 @@ export function App() {
   // fetching on every selection there would waste API calls.
   const detailVisible = (view === 'list' && twoPane) || view === 'detail';
   useFetchPRDetail(currentPR, updatePR, detailVisible);
-  const leftWidth = twoPane ? Math.floor(BOX_WIDTH * 0.4) : BOX_WIDTH;
+  const leftWidth = twoPane ? Math.floor(BOX_WIDTH * 0.45) : BOX_WIDTH;
   const rightWidth = twoPane ? BOX_WIDTH - leftWidth : BOX_WIDTH;
 
   // Reset scroll when selection changes in two-pane mode
@@ -325,7 +325,7 @@ export function App() {
           </Box>
           <Box flexDirection="column" width={rightWidth}>
             {currentPR ? (
-              <PRDetail pr={currentPR} boxWidth={rightWidth} scrollOffset={scrollOffset} viewportHeight={detailViewportHeight} leftBorder={false} />
+              <PRDetail pr={currentPR} boxWidth={rightWidth} scrollOffset={scrollOffset} viewportHeight={detailViewportHeight} leftBorder={false} summaryMode />
             ) : (
               <>
                 {Array.from({ length: contentHeight }, (_, i) => (

@@ -9,6 +9,7 @@ interface PRDetailProps {
   scrollOffset: number;
   viewportHeight?: number;
   leftBorder?: boolean;
+  summaryMode?: boolean;
 }
 
 function ciStatusColor(conclusion: string | null): string {
@@ -42,7 +43,17 @@ function pad(text: string, innerWidth: number, leftPad: number = 2): string {
   return ' '.repeat(Math.max(1, remaining));
 }
 
-export function PRDetail({ pr, boxWidth, scrollOffset, viewportHeight = 20, leftBorder = true }: PRDetailProps) {
+function conversationCount(pr: PR): number {
+  if (pr.structuredConversationComments.length > 0) {
+    return pr.structuredConversationComments.length;
+  }
+
+  const convRaw = pr.conversationComments ?? '';
+  if (convRaw.trim().length === 0) return 0;
+  return convRaw.split('\n---\n').filter(b => b.trim().length > 0).length;
+}
+
+export function PRDetail({ pr, boxWidth, scrollOffset, viewportHeight = 20, leftBorder = true, summaryMode = false }: PRDetailProps) {
   if (!pr) {
     return <Text color="red">No PR selected</Text>;
   }
@@ -179,7 +190,7 @@ export function PRDetail({ pr, boxWidth, scrollOffset, viewportHeight = 20, left
 
   // Loading placeholder while the per-PR detail (review + conversation + commit dates)
   // is being fetched lazily by useFetchPRDetail. Below this, the Review/Conversation
-  // sections render normally — they'll be empty until detail lands.
+  // sections render normally in full detail mode — they'll be empty until detail lands.
   if (!pr.detailLoaded) {
     const loadingText = 'Loading comments…';
     lines.push(
@@ -192,11 +203,83 @@ export function PRDetail({ pr, boxWidth, scrollOffset, viewportHeight = 20, left
     lines.push(<Text key="loading-s" dimColor>{lb + ' '.repeat(innerWidth) + '│'}</Text>);
   }
 
+  if (summaryMode) {
+    if (pr.labels.length > 0) {
+      const labelsHeader = 'Labels:';
+      lines.push(
+        <Text key="summary-labels-header">
+          <Text dimColor>{lb + '  '}</Text>
+          <Text bold color="magenta">{labelsHeader}</Text>
+          <Text dimColor>{pad(labelsHeader, innerWidth) + '│'}</Text>
+        </Text>
+      );
+
+      const maxLabelWidth = Math.max(10, innerWidth - 4);
+      let labelLine = '';
+      let labelLineIndex = 0;
+      pr.labels.forEach((label) => {
+        const chip = `[${label}]`;
+        const next = labelLine ? `${labelLine} ${chip}` : chip;
+        if (next.length > maxLabelWidth && labelLine.length > 0) {
+          lines.push(
+            <Text key={`summary-labels-${labelLineIndex}`}>
+              <Text dimColor>{lb + '   '}</Text>
+              <Text color="magenta">{labelLine}</Text>
+              <Text dimColor>{' '.repeat(Math.max(1, innerWidth - 3 - labelLine.length)) + '│'}</Text>
+            </Text>
+          );
+          labelLineIndex += 1;
+          labelLine = chip.slice(0, maxLabelWidth);
+        } else {
+          labelLine = next.slice(0, maxLabelWidth);
+        }
+      });
+
+      if (labelLine.length > 0) {
+        lines.push(
+          <Text key={`summary-labels-${labelLineIndex}`}>
+            <Text dimColor>{lb + '   '}</Text>
+            <Text color="magenta">{labelLine}</Text>
+            <Text dimColor>{' '.repeat(Math.max(1, innerWidth - 3 - labelLine.length)) + '│'}</Text>
+          </Text>
+        );
+      }
+      lines.push(<Text key="summary-labels-s" dimColor>{lb + ' '.repeat(innerWidth) + '│'}</Text>);
+    }
+
+    const count = conversationCount(pr);
+    const countText = `Conversation: ${count} comment${count === 1 ? '' : 's'}`;
+    lines.push(
+      <Text key="summary-conversation-count">
+        <Text dimColor>{lb + '  '}</Text>
+        <Text bold color="cyan">{countText}</Text>
+        <Text dimColor>{pad(countText, innerWidth) + '│'}</Text>
+      </Text>
+    );
+    const hiddenText = 'hidden in list view';
+    lines.push(
+      <Text key="summary-conversation-hidden">
+        <Text dimColor>{lb + '   '}</Text>
+        <Text dimColor>{hiddenText}</Text>
+        <Text dimColor>{pad(hiddenText, innerWidth, 3) + '│'}</Text>
+      </Text>
+    );
+    const enterText = 'press Enter to read full thread';
+    lines.push(
+      <Text key="summary-conversation-enter">
+        <Text dimColor>{lb + '   '}</Text>
+        <Text dimColor>{enterText}</Text>
+        <Text dimColor>{pad(enterText, innerWidth, 3) + '│'}</Text>
+      </Text>
+    );
+    lines.push(<Text key="summary-conversation-s" dimColor>{lb + ' '.repeat(innerWidth) + '│'}</Text>);
+  }
+
   // Review Comments (sorted newest-first)
   const comments = [...(pr.reviewComments ?? [])].sort(
     (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
   );
-  if (comments.length > 0) {
+  if (!summaryMode && comments.length > 0) {
     const rcHeader = `Review Comments (${pr.reviewComments.length}):`;
     lines.push(
       <Text key="rc-header">
@@ -247,7 +330,7 @@ export function PRDetail({ pr, boxWidth, scrollOffset, viewportHeight = 20, left
 
   // Conversation Comments
   const convRaw = pr.conversationComments ?? '';
-  if (convRaw.trim().length > 0) {
+  if (!summaryMode && convRaw.trim().length > 0) {
     const convBlocks = convRaw.split('\n---\n').filter(b => b.trim().length > 0);
     const ccHeader = `Conversation (${convBlocks.length}):`;
     lines.push(
@@ -315,7 +398,7 @@ export function PRDetail({ pr, boxWidth, scrollOffset, viewportHeight = 20, left
   }
 
   // Labels
-  if (pr.labels.length > 0) {
+  if (!summaryMode && pr.labels.length > 0) {
     const labelText = `labels: ${pr.labels.join(', ')}`;
     lines.push(
       <Text key="labels">
