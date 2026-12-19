@@ -11,6 +11,7 @@
  */
 
 import { listAllOpenPRs, getReviewComments, getStructuredConversationComments, getCommitDates, structuredToConversationString } from './github.js';
+import { collectReviewInventory } from './reviewInventory.js';
 import { computeScore } from './scoring.js';
 import type { PR, RepoConfig, ScoreBreakdown, ReviewComment } from './types.js';
 import { REPOS } from './types.js';
@@ -117,6 +118,21 @@ ${BOLD}Options:${RESET}
 }
 
 async function printPRDetail(pr: PR, repo: RepoConfig, json: boolean): Promise<void> {
+  if (json) {
+    const inventory = await collectReviewInventory(repo, pr.number);
+    const complete = inventory.detailCollection.complete;
+    const enriched = {
+      ...pr, ...inventory, detailLoaded: complete,
+      conversationComments: structuredToConversationString(inventory.structuredConversationComments),
+    };
+    const sb = computeScore(enriched);
+    console.log(JSON.stringify({
+      ...enriched, score: sb.total, scoreBreakdown: sb,
+      verdict: !complete ? 'data_incomplete' : sb.total >= 80 ? 'ready' : sb.total >= 50 ? 'caveats' : 'not_ready',
+    }, null, 2));
+    return;
+  }
+
   const [reviewComments, structuredConversationComments, commitDates] = await Promise.all([
     getReviewComments(repo, pr.number),
     getStructuredConversationComments(repo, pr.number),
@@ -127,15 +143,6 @@ async function printPRDetail(pr: PR, repo: RepoConfig, json: boolean): Promise<v
   // Re-score with structured comment data for coverage ratio
   const enriched = { ...pr, reviewComments, conversationComments, structuredConversationComments, commitDates, detailLoaded: true };
   const sb = computeScore(enriched);
-  const scoredPr = { ...enriched, score: sb.total, scoreBreakdown: sb };
-
-  if (json) {
-    console.log(JSON.stringify({
-      ...scoredPr,
-      verdict: sb.total >= 80 ? 'ready' : sb.total >= 50 ? 'caveats' : 'not_ready',
-    }, null, 2));
-    return;
-  }
 
   console.log('');
   console.log(`  ${BOLD}${pr.title}${RESET}`);

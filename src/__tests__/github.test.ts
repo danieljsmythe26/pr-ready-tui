@@ -431,7 +431,7 @@ describe('github', () => {
 
     execFileMock.mockImplementationOnce((...callArgs: unknown[]) => {
       const callback = callArgs.at(-1) as ExecFileCallback;
-      callback(null, JSON.stringify(apiResponse), '');
+      callback(null, JSON.stringify([apiResponse]), '');
     });
 
     const comments = await getStructuredConversationComments(repo, 42);
@@ -462,7 +462,7 @@ describe('github', () => {
 
     execFileMock.mockImplementationOnce((...callArgs: unknown[]) => {
       const callback = callArgs.at(-1) as ExecFileCallback;
-      callback(null, JSON.stringify(apiResponse), '');
+      callback(null, JSON.stringify([apiResponse]), '');
     });
 
     const commits = await getCommitDates(repo, 42);
@@ -482,5 +482,64 @@ describe('github', () => {
 
     const commits = await getCommitDates(repo, 42);
     expect(commits).toEqual([]);
+  });
+});
+
+describe('single PR review inventory', () => {
+  const repo = { owner: 'acme', repo: 'widgets' };
+  const page = (nodes: unknown[], endCursor: string | null = null) => ({
+    nodes, pageInfo: { hasNextPage: !!endCursor, endCursor },
+  });
+  const threads = (reviewThreads: unknown) => ({ data: { repository: { pullRequest: { reviewThreads } } } });
+
+  async function collect(respond: (args: string[]) => unknown) {
+    childProcessMock.execFile.mockReset().mockImplementation((_cmd, args, _opts, done: ExecFileCallback) => {
+      const result = respond(args);
+      if (result instanceof Error) done(result, '', '');
+      else done(null, JSON.stringify(result), '');
+    });
+    const { collectReviewInventory } = await import('../reviewInventory.js');
+    return collectReviewInventory(repo, 42);
+  }
+
+  it('distinguishes empty collections from missing evidence', async () => {
+    const result = await collect(args => args.includes('graphql') ? threads(page([])) : [[]]);
+    expect(result).toMatchObject({
+      reviews: [], reviewThreads: [], reviewComments: [], structuredConversationComments: [],
+      detailCollection: { complete: true, errors: [] },
+    });
+  });
+
+  it('retains formal review bodies, later threads, replies and resolution flags', async () => {
+    const review = { state: 'COMMENTED', user: { login: 'owner' }, body: 'Fix', commit_id: 'abc', submitted_at: 'today' };
+    const thread = { id: 't', path: 'a.ts', line: 4, isResolved: false, isOutdated: true };
+    const result = await collect(args => {
+      if (args.includes('after=reply')) return { data: { node: { comments: page([{ body: 'Done' }]) } } };
+      if (args.includes('after=thread')) return threads(page([{ ...thread, comments: page([{ body: 'Fix' }], 'reply') }]));
+      if (args.includes('graphql')) return threads(page([], 'thread'));
+      if (args.at(-1)?.endsWith('/reviews')) return [[], [review]];
+      return [[]];
+    });
+    expect(result.detailCollection.complete).toBe(true);
+    expect(result.reviews).toEqual([{ author: 'owner', state: 'COMMENTED', body: 'Fix', commit: 'abc', submittedAt: 'today' }]);
+    expect(result.reviewThreads).toEqual([{ ...thread, comments: [{ body: 'Fix' }, { body: 'Done' }] }]);
+  });
+
+  it('names failed sources even when GitHub returns partial data', async () => {
+    const result = await collect(args => {
+      if (args.includes('graphql')) return { ...threads(page([])), errors: [{ message: 'partial' }] };
+      if (args.at(-1)?.endsWith('/reviews')) return null;
+      if (args.at(-1)?.endsWith('/comments')) return new Error('API error');
+      return [[]];
+    });
+    expect(result.detailCollection.complete).toBe(false);
+    expect(result.detailCollection.errors.map(e => e.split(':')[0]).sort()).toEqual([
+      'reviewComments', 'reviewThreads', 'reviews', 'structuredConversationComments',
+    ]);
+  });
+
+  it('fails closed when the cursor repeats', async () => {
+    const result = await collect(args => args.includes('graphql') ? threads(page([], 'same')) : [[]]);
+    expect(result.detailCollection).toEqual({ complete: false, errors: ['reviewThreads: Invalid pagination cursor'] });
   });
 });

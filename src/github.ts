@@ -31,7 +31,7 @@ async function withRetry<T>(fn: () => Promise<T>): Promise<T> {
   throw lastError;
 }
 
-async function gh<T>(args: string[]): Promise<T> {
+export async function gh<T>(args: string[]): Promise<T> {
   return withRetry(async () => {
     const result = await execFileAsync('gh', args, {
       maxBuffer: MAX_BUFFER,
@@ -217,27 +217,37 @@ export async function listAllOpenPRs(repos: RepoConfig[]): Promise<AllPRsResult>
   return { prs, errors };
 }
 
-export async function getReviewComments(repo: RepoConfig, prNumber: number): Promise<ReviewComment[]> {
+export async function getPages<T>(endpoint: string): Promise<T[]> {
+  const pages = await gh<T[][]>(['api', '--paginate', '--slurp', endpoint]);
+  if (!Array.isArray(pages) || !pages.length || !pages.every(Array.isArray)) {
+    throw new Error('Invalid REST pages');
+  }
+  return pages.flat();
+}
+
+export async function getReviewComments(repo: RepoConfig, prNumber: number, strict = false): Promise<ReviewComment[]> {
   try {
-    const comments = await gh<Array<{
+    const comments = await getPages<{
       path: string;
       line: number | null;
       original_line: number | null;
       body: string;
       user: { login: string };
       created_at: string;
-    }>>([
-      'api', '--paginate', '--slurp', `repos/${repo.owner}/${repo.repo}/pulls/${prNumber}/comments`,
-    ]);
+    }>(`repos/${repo.owner}/${repo.repo}/pulls/${prNumber}/comments`);
 
-    return comments.flat().map(c => ({
+    if (comments.some(c => typeof c.body !== 'string')) {
+      throw new Error('Invalid comment pages');
+    }
+    return comments.map(c => ({
       path: c.path,
       line: c.line ?? c.original_line,
       body: c.body,
       author: c.user.login,
       createdAt: c.created_at,
     }));
-  } catch {
+  } catch (error) {
+    if (strict) throw error;
     return [];
   }
 }
@@ -270,40 +280,41 @@ export function structuredToConversationString(comments: ConversationComment[]):
   return comments.map(c => `${c.author} (${c.createdAt}):\n${c.body}`).join('\n---\n');
 }
 
-export async function getStructuredConversationComments(repo: RepoConfig, prNumber: number): Promise<ConversationComment[]> {
+export async function getStructuredConversationComments(repo: RepoConfig, prNumber: number, strict = false): Promise<ConversationComment[]> {
   try {
-    const comments = await gh<Array<{
+    const comments = await getPages<{
       user: { login: string };
       created_at: string;
       body: string;
-    }>>([
-      'api', '--paginate', '--slurp', `repos/${repo.owner}/${repo.repo}/issues/${prNumber}/comments`,
-    ]);
+    }>(`repos/${repo.owner}/${repo.repo}/issues/${prNumber}/comments`);
 
-    return comments.flat().map(c => ({
+    if (comments.some(c => typeof c.body !== 'string')) {
+      throw new Error('Invalid comment pages');
+    }
+    return comments.map(c => ({
       author: c.user.login,
       createdAt: c.created_at,
       body: c.body,
     }));
-  } catch {
+  } catch (error) {
+    if (strict) throw error;
     return [];
   }
 }
 
-export async function getCommitDates(repo: RepoConfig, prNumber: number): Promise<{ author: string; date: string }[]> {
+export async function getCommitDates(repo: RepoConfig, prNumber: number, strict = false): Promise<{ author: string; date: string }[]> {
   try {
-    const commits = await gh<Array<{
+    const commits = await getPages<{
       author: { login: string } | null;
       commit: { author: { date: string } };
-    }>>([
-      'api', '--paginate', '--slurp', `repos/${repo.owner}/${repo.repo}/pulls/${prNumber}/commits`,
-    ]);
+    }>(`repos/${repo.owner}/${repo.repo}/pulls/${prNumber}/commits`);
 
-    return commits.flat().map(c => ({
+    return commits.map(c => ({
       author: c.author?.login ?? '',
       date: c.commit.author.date,
     }));
-  } catch {
+  } catch (error) {
+    if (strict) throw error;
     return [];
   }
 }
